@@ -4,6 +4,7 @@ import { generateOTP } from "../utils/otp";
 import path from 'path';
 import fs from 'fs';
 
+// Create a quiz and six questions using user credentials, then attaining share link for next test
 
 test('user-Test', async ({ page }) => {
   const recappEmail = process.env.PLAYWRIGHT_USERNAME;
@@ -153,11 +154,6 @@ test('user-Test', async ({ page }) => {
   }
 
   console.log('✅ Extracted URL:', url);
-
-//  const envContent = fs.readFileSync(envPath, 'utf8');
-//  const updatedContent = envContent
-//    .replace(/PLAYWRIGHT_SHARE_URL=.*/, `PLAYWRIGHT_SHARE_URL=${url}`)
-//    .replace(/# PLAYWRIGHT_SHARE_URL=.*/, `PLAYWRIGHT_SHARE_URL=${url}`);
   
 
   // Write back to .env file
@@ -168,6 +164,9 @@ test('user-Test', async ({ page }) => {
 
 
 
+
+
+// Creating six more questions using share link from previous test - anonymous user login
 
 test('anon-Test', async ({ page }) => {
 

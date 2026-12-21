@@ -20,7 +20,11 @@ type QuizStatsDetailsProps = Pick<CurrentQuizState, "questionStats" | "questions
 	zoom: string | undefined;
 };
 
-export const QuizStatsDetails = ({
+// The null check lives here so the hooks below always run in the same order (React error #300)
+export const QuizStatsDetails = (props: QuizStatsDetailsProps) =>
+	props.questionStats ? <QuizStatsDetailsContent {...props} questionStats={props.questionStats} /> : null;
+
+const QuizStatsDetailsContent = ({
 	questionStats,
 	questions,
 	// groups,
@@ -28,9 +32,7 @@ export const QuizStatsDetails = ({
 	zoom,
 	onBackToQuizClick,
 	changeQuestionHandler,
-}: QuizStatsDetailsProps) => {
-	if (!questionStats) return null;
-
+}: QuizStatsDetailsProps & { questionStats: NonNullable<QuizStatsDetailsProps["questionStats"]> }) => {
 	/* Question stats */
 	const questionIndex = questions.findIndex(q => q.uid === questionStats.questionId)!;
 	const question = questions[questionIndex];

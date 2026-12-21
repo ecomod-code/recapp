@@ -225,6 +225,29 @@ export const QuizPage: React.FC = () => {
 		nav({ pathname: "/Dashboard" });
 	};
 
+	// All hooks must run before the early returns below (React error #300)
+	const runReady = mbQuiz.map(q => q.runReady).orElse(false);
+	const hasInitialQuestions = mbQuiz.map(q => q.hasInitialQuestions).orElse(false);
+
+	useEffect(() => {
+		// Don’t compare or refetch until run exists and first questions arrived
+		if (!quizData || !runReady || !hasInitialQuestions || questionsRefetched) return;
+
+		const expected = quizData.quiz.groups?.[0]?.questions.length ?? 0;
+		const loaded = quizData.questions.length;
+		if (expected > 0 && loaded !== expected) {
+			if (expected > 0 && loaded !== expected) {
+				console.log(
+					`[ConsistencyCheck] Mismatch detected: re-fetch all questions from backend for quiz ${quizData.quiz.uid} – expected ${expected}, got ${loaded}`
+				);
+				tryQuizActor.forEach(actor => {
+					actor.send(`${actorUris.QuestionActorPrefix}${quizData.quiz.uid}`, QuestionActorMessages.GetAll());
+				});
+				setQuestionsRefetched(true);
+			}
+		}
+	}, [quizData, runReady, hasInitialQuestions, questionsRefetched, tryQuizActor]);
+
 	if (!quizId) {
 		return (
 			<div className="flex-1 justify-content-center align-items-center">
@@ -251,28 +274,6 @@ export const QuizPage: React.FC = () => {
 			</Modal>
 		);
 	}
-
-	const runReady = mbQuiz.map(q => q.runReady).orElse(false);
-	const hasInitialQuestions = mbQuiz.map(q => q.hasInitialQuestions).orElse(false);
-
-	useEffect(() => {
-		// Don’t compare or refetch until run exists and first questions arrived
-		if (!quizData || !runReady || !hasInitialQuestions || questionsRefetched) return;
-
-		const expected = quizData.quiz.groups?.[0]?.questions.length ?? 0;
-		const loaded = quizData.questions.length;
-		if (expected > 0 && loaded !== expected) {
-			if (expected > 0 && loaded !== expected) {
-				console.log(
-					`[ConsistencyCheck] Mismatch detected: re-fetch all questions from backend for quiz ${quizData.quiz.uid} – expected ${expected}, got ${loaded}`
-				);
-				tryQuizActor.forEach(actor => {
-					actor.send(`${actorUris.QuestionActorPrefix}${quizData.quiz.uid}`, QuestionActorMessages.GetAll());
-				});
-				setQuestionsRefetched(true);
-			}
-		}
-	}, [quizData, runReady, hasInitialQuestions, questionsRefetched, tryQuizActor]);
 
 	return mbQuiz
 		.flatMap(q => (keys(q.quiz).length > 0 && q.quiz.uid === quizId ? maybe(q) : nothing()))

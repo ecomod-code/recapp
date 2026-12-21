@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import { Client } from "openid-client";
+import { Client, generators } from "openid-client";
 import Container from "typedi";
 import koa from "koa";
 import { ActorSystem } from "ts-actors";
@@ -15,6 +15,10 @@ import { verifyBearerToken } from "./tokens";
 
 const { BACKEND_URI, REQUIRES_OFFLINE_SCOPE } = process.env;
 
+// Binds the provider callback to the browser that started the login (login CSRF) and
+// the ID token to this login (replay). Signed, so a sibling domain cannot plant one.
+const OIDC_FLOW_COOKIE = "oidc_flow";
+
 /**
  * Login using an external OpenIDConnect provider
  */
@@ -27,9 +31,19 @@ export const authLogin = async (ctx: koa.Context): Promise<void> => {
 		ctx.throw(400, "ID provider cannot be contacted. Login impossible");
 	}
 
+	const state = generators.state();
+	const nonce = generators.nonce();
+	ctx.cookies.set(OIDC_FLOW_COOKIE, `${state}.${nonce}`, {
+		httpOnly: true,
+		sameSite: "lax",
+		signed: true,
+		maxAge: 10 * 60 * 1000,
+	});
 	const authUrl = client.authorizationUrl({
 		scope: "openid email profile" + (REQUIRES_OFFLINE_SCOPE === "true" ? " offline_access" : ""),
 		response_type: "code",
+		state,
+		nonce,
 	});
 	ctx.redirect(authUrl);
 };
@@ -157,6 +171,14 @@ export const authProviderCallback = async (ctx: koa.Context): Promise<void> => {
 		ctx.body = "ID provider cannot be contacted. Access impossible.";
 		return;
 	}
+	const [state, nonce] = ctx.cookies.get(OIDC_FLOW_COOKIE, { signed: true })?.split(".") ?? [];
+	ctx.cookies.set(OIDC_FLOW_COOKIE, null);
+	if (!state || !nonce) {
+		// No login started from this browser (stale tab, blocked cookies, forged callback)
+		logger.warn("authProviderCallback without login flow cookie");
+		ctx.redirect(process.env.FRONTEND_URI ?? "http://localhost:5173");
+		return;
+	}
 	const maybeParams = maybe(client.callbackParams(ctx.request.url)).map(params => {
 		if (params.state === "") {
 			// Current oidc version might set this to empty string which leads to an error later
@@ -165,11 +187,19 @@ export const authProviderCallback = async (ctx: koa.Context): Promise<void> => {
 		return params;
 	});
 
-	const mayBeTokenSet = maybeParams.map(params => client.callback(`${BACKEND_URI}/auth/callback`, params));
+	const mayBeTokenSet = maybeParams.map(params => client.callback(`${BACKEND_URI}/auth/callback`, params, { state, nonce }));
 
 	await mayBeTokenSet.match(
 		async tokenSetPromise => {
-			const tokenSet = await tokenSetPromise;
+			let tokenSet: Awaited<typeof tokenSetPromise>;
+			try {
+				tokenSet = await tokenSetPromise;
+			} catch (e) {
+				// state/nonce mismatch or rejected code: start page, the user can log in again
+				logger.warn(`authProviderCallback rejected: ${e instanceof Error ? e.message : String(e)}`);
+				ctx.redirect(process.env.FRONTEND_URI ?? "http://localhost:5173");
+				return;
+			}
 			const system = Container.get<ActorSystem>("actor-system");
 			const userStore = createActorUri("UserStore");
 			let role: UserRole = "TEACHER";

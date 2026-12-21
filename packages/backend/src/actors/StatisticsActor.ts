@@ -20,6 +20,7 @@ import { nothing } from "tsmonads";
 import * as path from "path";
 import { writeFile } from "fs/promises";
 import wk from "wkhtmltopdf";
+import { escapeHtml } from "../escapeHtml";
 import { logger } from "../logger";
 
 type State = {
@@ -352,8 +353,8 @@ export class StatisticsActor extends SubscribableActor<
 						<th>
 							<strong>Correct</strong>
 						</th></tr><tr>
-										<td>${question.text}</td>
-										<td>${question.type}</td>
+										<td>${escapeHtml(question.text)}</td>
+										<td>${escapeHtml(question.type)}</td>
 										<td>${stats.maximumParticipants}</td>
 										<td>${stats.answers[index]}</td>
 										<td>${stats.correctAnswers[index]}</td></tr></table>
@@ -421,8 +422,8 @@ export class StatisticsActor extends SubscribableActor<
 						</th>
 						<th>
 							<strong>Correct</strong>
-						</th></tr><tr><td>${question.text}</td>
-									<td>${question.type}</td>
+						</th></tr><tr><td>${escapeHtml(question.text)}</td>
+									<td>${escapeHtml(question.type)}</td>
 									<td>${stats.maximumParticipants}</td>
 									<td>${stats.answers[index]}</td>
 									<td>${stats.correctAnswers[index]}</td></tr></table>
@@ -461,17 +462,17 @@ export class StatisticsActor extends SubscribableActor<
 						</th><th>
 							<strong>Count</strong>
 						</th></tr><tr>
-										<td>${question.answers[0]?.text ?? ""}</td>
+										<td>${escapeHtml(question.answers[0]?.text)}</td>
 										<td>${qstats.answers[0] ?? 0}</td>
-										<td>${question.answers[1]?.text ?? ""}</td>
+										<td>${escapeHtml(question.answers[1]?.text)}</td>
 										<td>${qstats.answers[1] ?? 0}</td>
-										<td>${question.answers[2]?.text ?? ""}</td>
+										<td>${escapeHtml(question.answers[2]?.text)}</td>
 										<td>${qstats.answers[2] ?? 0}</td>
-										<td>${question.answers[3]?.text ?? ""}</td>
+										<td>${escapeHtml(question.answers[3]?.text)}</td>
 										<td>${qstats.answers[3] ?? 0}</td>
-										<td>${question.answers[4]?.text ?? ""}</td>
+										<td>${escapeHtml(question.answers[4]?.text)}</td>
 										<td>${qstats.answers[4] ?? 0}</td>
-										<td>${question.answers[5]?.text ?? ""}</td>
+										<td>${escapeHtml(question.answers[5]?.text)}</td>
 										<td>${qstats.answers[5] ?? 0}</td></tr></table>`;
 							}
 						})
@@ -505,6 +506,9 @@ export class StatisticsActor extends SubscribableActor<
 						marginLeft: "8mm",
 						marginRight: "8mm",
 						dpi: 96,
+						// Defence in depth: the HTML holds user text, nothing in it needs scripts or files
+						disableJavascript: true,
+						disableLocalFileAccess: true,
 					});
 
 					await writeFile(path.join("./downloads", filename.replace("csv", "pdf")), stream);
@@ -576,8 +580,8 @@ export class StatisticsActor extends SubscribableActor<
 							.map((question, index) => {
 								if (!question) return "";
 								return `<tr>
-							<td style="max-width: 30%; word-wrap: break-word;">${question.text}</td>
-							<td>${question.type}</td>
+							<td style="max-width: 30%; word-wrap: break-word;">${escapeHtml(question.text)}</td>
+							<td>${escapeHtml(question.type)}</td>
 							<td>${stats.maximumParticipants}</td>
 							<td>${stats.answers[index]}</td>
 							<td>${stats.correctAnswers[index]}</td>
@@ -595,6 +599,9 @@ export class StatisticsActor extends SubscribableActor<
 						marginLeft: "8mm",
 						marginRight: "8mm",
 						dpi: 96,
+						// Defence in depth: the HTML holds user text, nothing in it needs scripts or files
+						disableJavascript: true,
+						disableLocalFileAccess: true,
 					});
 
 					await writeFile(path.join("./downloads", filename.replace("csv", "pdf")), stream);

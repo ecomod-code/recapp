@@ -10,6 +10,7 @@ import Container from "react-bootstrap/Container";
 import Dropdown from "react-bootstrap/Dropdown";
 import Nav from "react-bootstrap/Nav";
 import Navbar from "react-bootstrap/Navbar";
+import { Link } from "react-router-dom";
 import Form from "react-bootstrap/Form";
 import { BoxArrowRight, Pencil } from "react-bootstrap-icons";
 import { LocaleSelect } from "../components/layout/LocaleSelect";
@@ -82,7 +83,7 @@ export const HeaderSection: React.FC = () => {
 						/>
 						<Navbar className="bg-body-tertiary" sticky="top">
 							<Container>
-								<Navbar.Brand href="#">
+								<Navbar.Brand as={Link} to="/Dashboard">
                                     <img src="/recapp_logo.svg" alt="Recapp" height="50" />
                                 </Navbar.Brand>
                                 {!quizData?.isPresentationModeActive ? (

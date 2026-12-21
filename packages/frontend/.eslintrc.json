@@ -15,11 +15,13 @@
     },
     "plugins": [
         "@typescript-eslint",
-        "react"
+        "react",
+        "react-hooks"
     ],
     "rules": {
         "react/react-in-jsx-scope": "off",
         "react/prop-types": "off",
+        "react-hooks/rules-of-hooks": "error",
         "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
         "index": "off", 
         // "indent": [

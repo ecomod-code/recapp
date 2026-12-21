@@ -5,7 +5,7 @@ import { WebsocketDistributor } from "ts-actors/lib/src/WebsocketDistributor";
 import { SessionStore } from "./actors/SessionStore";
 import { Container } from "typedi";
 import { UserStore } from "./actors/UserStore";
-import { systemName } from "./utils";
+import { bearerValid, systemName } from "./utils";
 
 import koaRouter from "@koa/router";
 import koa from "koa"; // koa@2
@@ -46,6 +46,16 @@ if (!process.env.API_KEYS) {
 }
 Container.set<string[]>("api-keys", process.env.API_KEYS.split(","));
 Container.set("config", config);
+
+// Upload and download carry quiz data; require a live session (Authorization: Bearer <token>)
+const requireSession = async (ctx: koa.Context, next: koa.Next) => {
+  try {
+    await bearerValid(ctx.get("authorization").replace(/^Bearer\s+/i, ""));
+  } catch {
+    ctx.throw(401, "Authorization required");
+  }
+  await next();
+};
 
 const router = new koaRouter();
 const app = new koa();
@@ -88,7 +98,7 @@ router
     ctx.status = 200;
     ctx.body = "PONG";
   })
-  .get("/download/:name", (ctx) => {
+  .get("/download/:name", requireSession, (ctx) => {
     try {
       const fn = ctx.params?.name?.toString();
       // Only serve generated exports; the router decodes %2F, so an unchecked
@@ -106,7 +116,7 @@ router
       ctx.throw(404);
     }
   })
-  .post("/upload", upload.single("file"), async (ctx) => {
+  .post("/upload", requireSession, upload.single("file"), async (ctx) => {
     const file = ctx.request.file;
     ctx.body = file.filename;
     ctx.status = 200;

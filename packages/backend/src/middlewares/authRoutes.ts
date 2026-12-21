@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import { Issuer, Client, ClientMetadata } from "openid-client";
+import { Client } from "openid-client";
 import Container from "typedi";
 import koa from "koa";
 import { ActorSystem } from "ts-actors";
@@ -10,30 +10,10 @@ import { DateTime } from "luxon";
 import { maybe } from "tsmonads";
 import { v4 } from "uuid";
 import { logger } from "../logger";
+import { getOidc } from "./oidc";
+import { verifyBearerToken } from "./tokens";
 
-const { BACKEND_URI, OID_CLIENT_ID, OPENID_PROVIDER, ISSUER, OID_CLIENT_SECRET, REDIRECT_URI, REQUIRES_OFFLINE_SCOPE } =
-	process.env;
-
-export const getOidc = async () => {
-	if (!Container.has("oidc")) {
-		await initOidc();
-	}
-	return Container.get<Client>("oidc");
-};
-
-const initOidc = async () => {
-	const issuer = await Issuer.discover(`${OPENID_PROVIDER}/${ISSUER}/`);
-	const options: ClientMetadata = {
-		client_id: OID_CLIENT_ID ?? "",
-		client_secret: OID_CLIENT_SECRET ?? "",
-		response_types: ["code"],
-	};
-	if (REDIRECT_URI) {
-		options.redirect_uris = [`${BACKEND_URI}${REDIRECT_URI}`];
-	}
-	const client = new issuer.Client(options);
-	Container.set("oidc", client);
-};
+const { BACKEND_URI, REQUIRES_OFFLINE_SCOPE } = process.env;
 
 /**
  * Login using an external OpenIDConnect provider
@@ -276,8 +256,15 @@ export const authLogout = async (ctx: koa.Context): Promise<void> => {
 
 	await maybeIdToken.match(
 		async idToken => {
+			let sub: string | undefined;
 			try {
-				const { sub } = jwt.decode(idToken) as jwt.JwtPayload;
+				({ sub } = await verifyBearerToken(idToken));
+			} catch (e) {
+				// Forged or stale token: clear the cookie, but touch no session
+				logger.warn(`authLogout rejected token: ${e instanceof Error ? e.message : String(e)}`);
+				return;
+			}
+			try {
 				const system = Container.get<ActorSystem>("actor-system");
 				const sessionStore = createActorUri("SessionStore");
 				const session: Session | Error = await system
@@ -317,7 +304,7 @@ export const authRefresh = async (ctx: koa.Context): Promise<void> => {
 	await maybeIdToken.match(
 		async idToken => {
 			try {
-				const { sub } = jwt.decode(idToken) as jwt.JwtPayload;
+				const { sub } = await verifyBearerToken(idToken);
 
 				// Refresh the token
 				const client = await getOidc();

@@ -9,6 +9,7 @@ import jwt from "jsonwebtoken";
 import koa from "koa";
 import crypto from "crypto";
 import { logger } from "./logger";
+import { verifyBearerToken } from "./middlewares/tokens";
 
 export const systemName = "recapp-backend";
 
@@ -26,10 +27,8 @@ export const systemEquals = (actorA: ActorRef, actorB: ActorRef): boolean => {
 
 export const bearerValid = async (idTokenString: string): Promise<Id> => {
 	const system = Container.get<ActorSystem>("actor-system");
-	const userId = maybe(jwt.decode(idTokenString.replace("Authorization,", "").trim()) as jwt.JwtPayload)
-		.flatMap(token => maybe(token.sub as Id))
-		.orUndefined();
 	try {
+		const userId = maybe((await verifyBearerToken(idTokenString)).sub as Id).orUndefined();
 		if (userId) {
 			const result = await system.ask(createActorUri("SessionStore"), SessionStoreMessages.GetSessionForUserId(userId));
 			if (result instanceof Error) {

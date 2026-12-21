@@ -97,6 +97,7 @@ export const downloadFile = async (filename: string)=> {
 	return await axios
 		.get(`${import.meta.env.VITE_BACKEND_URI}/download/${filename}`, {
 			responseType: "blob",
+			headers: { Authorization: `Bearer ${cookie("bearer")}` },
 		})
 		.then(response => {
 			const url = window.URL.createObjectURL(response.data);

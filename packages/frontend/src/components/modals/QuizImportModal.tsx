@@ -6,6 +6,7 @@ import Modal from "react-bootstrap/Modal";
 import axios from "axios";
 import { useStatefulActor } from "ts-actors-react";
 import { ResetError, UploadQuizMessage } from "../../actors/LocalUserActor";
+import { cookie } from "../../utils";
 
 interface Props {
 	show: boolean;
@@ -39,6 +40,7 @@ export const QuizImportModal: React.FC<Props> = ({ show, onClose }) => {
 		const result = await axios.post(`${import.meta.env.VITE_BACKEND_URI}/upload`, formData, {
 			headers: {
 				"Content-Type": "multipart/form-data",
+				Authorization: `Bearer ${cookie("bearer")}`,
 			},
 		});
 		const filename = result.data;

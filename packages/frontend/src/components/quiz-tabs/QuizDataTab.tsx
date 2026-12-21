@@ -19,7 +19,7 @@ import axios from "axios";
 import { QuizExportModal } from "../modals/QuizExportModal";
 import { ButtonWithTooltip } from "../ButtonWithTooltip";
 import { ShareQuizModal } from "../modals/ShareQuizModal";
-import { checkIsCreatingQuestionDisabled, debounce } from "../../utils";
+import { checkIsCreatingQuestionDisabled, cookie, debounce } from "../../utils";
 import { CharacterTracker } from "../CharacterTracker";
 import { DESCRIPTION_MAX_CHARACTERS, TITLE_MAX_CHARACTERS, TITLE_MIN_CHARACTERS } from "../../constants/constants";
 import { useCurrentQuiz } from "../../hooks/state-actor/useCurrentQuiz";
@@ -85,6 +85,7 @@ export const QuizDataTab: React.FC<Props> = props => {
 		axios
 			.get(`${import.meta.env.VITE_BACKEND_URI}/download/${filename}`, {
 				responseType: "blob",
+				headers: { Authorization: `Bearer ${cookie("bearer")}` },
 			})
 			.then(response => {
 				const url = window.URL.createObjectURL(response.data);

@@ -64,6 +64,14 @@ Expose only what you need:
 The backend, frontend, and database publish **no** host ports; they are only
 reachable over the internal Docker network.
 
+No UDP port is needed: HTTP/3 is deliberately disabled in `docker/Caddyfile`
+(`protocols h1 h2`). If you enable it, you must **both** publish `"443:443/udp"`
+in `docker/docker-compose.prod.yaml` and open `443/udp` in your firewall. A
+mapping written as `"443:443"` publishes TCP only, so Caddy would advertise an
+HTTP/3 endpoint that never answers — and browsers cache that advertisement for
+up to 30 days, hang on the QUIC handshake, and show a blank page that a reload
+does not fix.
+
 ## 2. Clone the repository
 
 `deployment.sh` expects the repository at `$HOME/recapp`:

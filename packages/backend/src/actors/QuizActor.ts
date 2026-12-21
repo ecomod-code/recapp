@@ -22,6 +22,7 @@ import { ActorRef, ActorSystem } from "ts-actors";
 import { minutes, Timestamp, toTimestamp, unit } from "itu-utils";
 import { DateTime } from "luxon";
 import { CommentActor } from "./CommentActor";
+import { isUploadFileName } from "../downloadNames";
 import { maybe } from "tsmonads";
 import { create } from "mutative";
 import { identity, pick } from "rambda";
@@ -489,6 +490,9 @@ export class QuizActor extends SubscribableActor<Quiz, QuizActorMessage, ResultT
 						return serializeError(new Error("Cannot export as a temporary user"));
 					}
 					this.logger.debug(`EXPORT filename=${String(filename)}`);
+					if (!isUploadFileName(filename)) {
+						return serializeError(new Error("Invalid upload file name"));
+					}
 					const jsonBuffer = await readFile(path.join("./downloads", filename));
 					let importedObject: any;
 					try {

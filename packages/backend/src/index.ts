@@ -31,6 +31,7 @@ import { ErrorActor } from "./actors/ErrorActor";
 import { createReadStream, existsSync } from "fs";
 import * as path from "path";
 import { FingerprintStore } from "./actors/FingerprintStore";
+import { isExportFileName } from "./downloadNames";
 
 const config = {
   port: parseInt(process.env.SERVER_PORT ?? "3123"),
@@ -68,6 +69,7 @@ const upload = multer({
         ),
         false
       );
+      return;
     }
     callback(null, true);
   },
@@ -89,7 +91,9 @@ router
   .get("/download/:name", (ctx) => {
     try {
       const fn = ctx.params?.name?.toString();
-      if (!fn || !existsSync(path.join("./downloads/", fn))) {
+      // Only serve generated exports; the router decodes %2F, so an unchecked
+      // name could walk out of ./downloads
+      if (!isExportFileName(fn) || !existsSync(path.join("./downloads/", fn))) {
         ctx.throw(404);
         return;
       }

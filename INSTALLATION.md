@@ -43,9 +43,10 @@ sudo apt-get update
 sudo apt-get install -y nodejs npm docker.io docker-compose-v2
 ```
 
-- **Node.js 20+** is required — `deployment.sh` runs `npm ci` on the host.
+- **Node.js 22+** is required — `deployment.sh` runs `npm ci` on the host.
   Check with `node -v`; if your distribution ships an older version, install
-  Node 20 via [NodeSource](https://github.com/nodesource/distributions) or nvm.
+  a current LTS via [NodeSource](https://github.com/nodesource/distributions)
+  or nvm. The containers bring their own Node and do not depend on this.
 - **`docker-compose-v2`** provides the `docker compose` subcommand. The
   `docker.io` package alone does **not** include it, and `deployment.sh` will
   fail with `unknown command: docker compose` without it.
@@ -157,6 +158,120 @@ to the exact remote state of the branch, rebuilds, and recreates the containers:
 bash deployment.sh <branch>
 ```
 
+This holds within a major version. **Before moving to a new major version,
+read its entry in [`NEWS.md`](NEWS.md)** — it may need manual steps first.
+
+### Upgrading from 1.x to 2.0 (MongoDB 6 → 8)
+
+Recapp 2.0 runs MongoDB 8.0; 1.x ran MongoDB 6. MongoDB moves its data format
+one major version at a time, so an existing database has to pass through 7.0
+first. **Deploying 2.0 directly onto 1.x data fails**: MongoDB 8.0 refuses to
+start, and the app stays down until you go back to the 6 image.
+
+Each major-version step has two parts. Starting the new image is reversible — the data stays
+readable by the previous version as long as the *feature compatibility version*
+(FCV) is unchanged. Raising the FCV lets MongoDB write the new format; after
+that, going back requires a snapshot. Plan for a short downtime of the app
+during each snapshot and image switch.
+
+Set up two helpers in the shell you use for all of the following steps:
+
+```bash
+cd "$HOME/recapp"
+C="sudo docker compose --env-file .env.production -f docker/docker-compose.yaml -f docker/docker-compose.prod.yaml"
+M() { $C exec -T recapp-db mongosh --quiet --eval "$1"; }
+```
+
+**0. Check the starting point.** Both commands must report `6.0`; otherwise
+stop here. An older MongoDB needs the same procedure for each major version
+in between:
+
+```bash
+M 'db.version()'
+M 'db.adminCommand({getParameter:1, featureCompatibilityVersion:1})'
+```
+
+**1. Snapshot the 6.0 data.** It is the only way back once the FCV is raised.
+Check free disk space first (`df -h ~`, `sudo du -sh docker/mongo/data/db`):
+
+```bash
+$C stop backend recapp-db
+sudo tar czf ~/mongo-data-6.0.tar.gz -C docker/mongo/data db
+$C start recapp-db backend
+```
+
+**2. Move to MongoDB 7.0.** This edits the 1.x checkout only temporarily; the
+2.0 deploy in step 3 resets it.
+
+```bash
+sed -i 's/image: mongo:6$/image: mongo:7.0/' docker/docker-compose.yaml
+$C up -d recapp-db
+sleep 10
+M 'db.version()'
+$C restart backend
+```
+
+`db.version()` should report `7.0.x`. Test the app (log in, open and run a
+quiz, export statistics). If it misbehaves, revert the `sed` edit and run
+`$C up -d recapp-db` again — nothing is lost at this point. Otherwise raise the
+FCV and take a second snapshot:
+
+```bash
+M 'db.adminCommand({setFeatureCompatibilityVersion:"7.0", confirm:true})'
+$C stop backend recapp-db
+sudo tar czf ~/mongo-data-7.0.tar.gz -C docker/mongo/data db
+$C start recapp-db backend
+```
+
+**3. Deploy Recapp 2.0**, which starts MongoDB 8.0 on the 7.0 data:
+
+```bash
+bash deployment.sh main
+M 'db.version()'
+M 'db.adminCommand({getParameter:1, featureCompatibilityVersion:1})'
+```
+
+Expect `8.0.x` and FCV `7.0`. Test the app again.
+
+**4. Raise the FCV to 8.0** once you are confident you will not need to go
+back. Until then, MongoDB 8.0 runs with full security fixes on data that 7.0
+can still open, so leaving it for a week or two is reasonable:
+
+```bash
+M 'db.adminCommand({setFeatureCompatibilityVersion:"8.0", confirm:true})'
+M 'db.adminCommand({getParameter:1, featureCompatibilityVersion:1})'
+```
+
+**5. Delete the snapshots.** They hold a full, unencrypted copy of the
+database:
+
+```bash
+rm ~/mongo-data-6.0.tar.gz ~/mongo-data-7.0.tar.gz
+```
+
+#### Rolling back
+
+| Current state | Way back |
+|---|---|
+| MongoDB 7.0, FCV 6.0 | Revert the `sed` edit, `$C up -d recapp-db` |
+| MongoDB 7.0, FCV 7.0 | Restore `mongo-data-6.0.tar.gz` with the `mongo:6` image |
+| MongoDB 8.0, FCV 7.0 | Set `image: mongo:7.0` in `docker/docker-compose.yaml`, `$C up -d recapp-db`; don't re-run `deployment.sh` until fixed |
+| MongoDB 8.0, FCV 8.0 | Restore `mongo-data-7.0.tar.gz` with the `mongo:7.0` image |
+
+Restoring a snapshot replaces the database with its state at snapshot time;
+data written since is lost. Set the matching image in
+`docker/docker-compose.yaml` first, then (shown for the 7.0 snapshot):
+
+```bash
+$C stop backend recapp-db
+sudo tar tzf ~/mongo-data-7.0.tar.gz >/dev/null && sudo rm -rf docker/mongo/data/db && sudo tar xzf ~/mongo-data-7.0.tar.gz -C docker/mongo/data
+$C up -d recapp-db
+$C start backend
+```
+
+The `tar tzf` check makes sure the snapshot is readable before the current
+data is deleted.
+
 ## Backups
 
 Two host directories hold all persistent state and should be included in backups:
@@ -193,11 +308,18 @@ sudo docker compose … up -d
 **Logical dump** — use if the MongoDB versions differ or for a selective copy:
 
 ```bash
-# SOURCE
-sudo docker compose … exec -T recapp-db mongodump --archive --gzip > recapp.archive.gz
+# SOURCE — dump inside the container, then copy the file out
+D=$(sudo docker compose … ps -q recapp-db)
+sudo docker exec $D mongodump --archive=/tmp/recapp.archive.gz --gzip
+sudo docker cp $D:/tmp/recapp.archive.gz recapp.archive.gz
+sudo docker exec $D rm /tmp/recapp.archive.gz
 # NEW
 cat recapp.archive.gz | sudo docker compose … exec -T recapp-db mongorestore --archive --gzip --drop
 ```
+
+Redirecting `docker compose exec -T … mongodump` to a file from an interactive
+shell can hang without writing anything; dumping to a file inside the container
+avoids that.
 
 ## Appendix: Docker MTU on overlay networks
 

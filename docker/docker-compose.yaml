@@ -7,6 +7,6 @@ services:
         max-size: "20m"
         max-file: "10"
     restart: always
-    image: mongo:6
+    image: mongo:8.0
     volumes:
       - ./mongo/data/db:/data/db

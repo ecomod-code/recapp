@@ -1,3 +1,41 @@
+## [Release] v2.0.0 – unreleased
+
+Major release that moves the database from MongoDB 6 to **MongoDB 8.0**.
+MongoDB 6.0 reached end of life on 2025-07-31 and no longer receives security
+fixes. The app itself is unchanged since v1.8.0.
+
+**Operator action required.** An existing 1.x database cannot be opened by
+MongoDB 8.0 directly: it has to pass through MongoDB 7.0 first. Simply
+re-running `deployment.sh` on a 1.x instance leaves the database container
+unable to start. Follow
+[Upgrading from 1.x to 2.0](INSTALLATION.md#upgrading-from-1x-to-20-mongodb-6--8)
+in `INSTALLATION.md` *before* deploying this release. New installations need no
+extra steps.
+
+Versions: frontend `1.8.0 → 2.0.0`, backend `1.2.0`, models `1.1.0`,
+MongoDB `6 → 8.0`.
+
+### Highlights
+
+- **Deployment & Infrastructure**
+  - The database image is pinned to the `mongo:8.0` series instead of a
+    floating major tag, so a future MongoDB major version is never pulled
+    implicitly.
+  - New upgrade guide for existing instances: snapshots before each step, a
+    reversible image switch, the feature compatibility version raised only
+    after testing, and a way back from every stage.
+
+- **Documentation**
+  - `INSTALLATION.md` now says that updates via `deployment.sh` hold within a
+    major version, and points to `NEWS.md` before a major upgrade.
+  - The logical-dump example in the migration appendix dumps to a file inside
+    the container; redirecting `docker compose exec -T … mongodump` from an
+    interactive shell can hang without writing anything.
+  - The host now needs Node.js 22 or newer for `deployment.sh` (Node 20 is end
+    of life). The containers are unaffected.
+
+---
+
 ## [Release] v1.8.0 – 2026-12-22
 
 Security release. It closes a file-read hole in the backend, makes the backend

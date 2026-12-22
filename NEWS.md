@@ -1,3 +1,54 @@
+## [Release] v1.8.0 – 2026-12-22
+
+Security release. It closes a file-read hole in the backend, makes the backend
+verify the tokens it is handed, binds the OIDC login to the browser that
+started it, and moves the containers to Node 24 LTS. **All operators should
+update.** No config change is required; rotating `JWT_SECRET` is recommended,
+because tokens could be forged before this release (see below). Rotating it
+logs out temporary (anonymous) users.
+
+Versions: frontend `1.7.2 → 1.8.0`, backend `1.1.0 → 1.2.0`, models `1.1.0`.
+
+### Highlights
+
+- **Security**
+  - `GET /download/:name` and the quiz import accepted file names containing
+    encoded `../` sequences, so arbitrary files in the backend container could
+    be read, including its environment with all secrets. Both now accept only
+    the names the backend itself generates, and uploaded files can no longer be
+    fetched via `/download`.
+  - Bearer tokens (HTTP and WebSocket) were decoded without checking the
+    signature, so a forged token could impersonate any user. ID tokens are now
+    verified against the OIDC provider's keys (issuer, audience, asymmetric
+    algorithms only), temporary-account tokens against `JWT_SECRET`.
+  - `/upload` and `/download` now require a valid session (`Authorization:
+    Bearer`); the frontend sends it automatically.
+  - The OIDC login now uses `state` and `nonce`, kept in a short-lived signed
+    cookie, so a login started elsewhere can no longer be completed in a
+    victim's browser (login CSRF).
+  - Quiz text in the statistics PDF export is HTML-escaped, and wkhtmltopdf
+    runs with JavaScript and local file access disabled. Before, a question
+    could make the PDF renderer fetch internal URLs or local files.
+  - The upload filter no longer accepts files it has rejected; multer
+    `2.5.0` and ws `8.23` fix denial-of-service advisories.
+
+- **Deployment & Infrastructure**
+  - Containers run on Node 24 LTS (Node 20 reached end of life on
+    2026-04-30). The backend image stays on Debian bookworm, because Debian
+    trixie no longer ships wkhtmltopdf.
+  - Caddy no longer advertises HTTP/3. The stack never published UDP 443, so
+    browsers that cached the advertisement could get stuck on a blank page for
+    up to 30 days.
+  - Caddy now writes an access log (without client IPs) to
+    `docker compose logs caddy`, with the same log-size cap as the other
+    services.
+
+- **Frontend**
+  - Clicking the logo in the header no longer crashes the page (React error
+    #300); hook order is now enforced by `react-hooks/rules-of-hooks`.
+
+---
+
 ## [Release] v1.7.2 – 2026-08-26
 
 Patch release fixing a client-side crash in running quizzes: advancing from a

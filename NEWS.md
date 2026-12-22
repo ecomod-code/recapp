@@ -1,4 +1,4 @@
-## [Release] v2.0.0 – unreleased
+## [Release] v2.0.0 – 2026-12-22
 
 Major release that moves the database from MongoDB 6 to **MongoDB 8.0**.
 MongoDB 6.0 reached end of life on 2025-07-31 and no longer receives security
